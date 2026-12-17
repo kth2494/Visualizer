@@ -1,5 +1,6 @@
 import type {
   ActionDef,
+  Alliance,
   HardwareCode,
   Path,
   SequenceItem,
@@ -61,7 +62,11 @@ export function generateSequentialCommandCode(
   lines: Path[],
   className: string | null = null,
   sequence?: SequenceItem[],
-  extras: { actions?: ActionDef[]; hardware?: HardwareCode } = {},
+  extras: {
+    actions?: ActionDef[];
+    hardware?: HardwareCode;
+    alliance?: Alliance;
+  } = {},
 ): string {
   const model = buildExportModel({
     startPoint,

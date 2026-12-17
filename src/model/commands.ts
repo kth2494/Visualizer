@@ -1,5 +1,6 @@
 import type { ProjectDoc } from "../io/project";
 import type {
+  Alliance,
   ActionDef,
   HardwareCode,
   AtomicPath,
@@ -97,6 +98,11 @@ export const setActions =
   (actions: ActionDef[]): Command =>
   ({ actions: _, ...doc }) =>
     actions.length ? { ...doc, actions } : doc;
+
+export const setAlliance =
+  (alliance: Alliance | undefined): Command =>
+  ({ alliance: _, ...doc }) =>
+    alliance ? { ...doc, alliance } : doc;
 
 export const setHardware =
   (hardware: HardwareCode): Command =>

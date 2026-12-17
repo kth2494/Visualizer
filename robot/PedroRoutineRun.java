@@ -61,8 +61,8 @@ public class PedroRoutineRun extends LinearOpMode {
             }
             telemetry.addLine();
             if (routine.problems.isEmpty()) {
-                telemetry.addLine(String.format(Locale.ROOT, "READY: %s, %d paths, start x %.1f y %.1f %.0f deg",
-                        routine.name, routine.pathCount, routine.start.x(), routine.start.y(),
+                telemetry.addLine(String.format(Locale.ROOT, "READY: %s (%s), %d paths, start x %.1f y %.1f %.0f deg",
+                        routine.name, routine.alliance.toUpperCase(), routine.pathCount, routine.start.x(), routine.start.y(),
                         Math.toDegrees(routine.start.heading())));
                 telemetry.addLine("Place the robot on the start pose, then press Start.");
             } else {
@@ -75,6 +75,7 @@ public class PedroRoutineRun extends LinearOpMode {
 
         if (isStopRequested() || routine == null || !routine.problems.isEmpty()) return;
 
+        actions.alliance = routine.alliance;
         schedule(routine.command());
         while (opModeIsActive()) {
             follower.update();

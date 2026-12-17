@@ -1,5 +1,6 @@
 import type {
   ActionDef,
+  Alliance,
   AtomicPath,
   HardwareCode,
   Path,
@@ -35,6 +36,7 @@ export interface BuildModelInput {
   packageName?: string;
   actions?: ActionDef[];
   hardware?: HardwareCode;
+  alliance?: Alliance;
 }
 
 /** Steps sit inside `sequential(` at this depth in the emitted routine. */
@@ -303,6 +305,7 @@ export function buildExportModel(input: BuildModelInput): ExportModel {
       input.actions ?? [],
     ),
     hardware: input.hardware,
+    alliance: input.alliance,
     warnings,
     usesInterpolator,
   };

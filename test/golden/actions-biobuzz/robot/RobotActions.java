@@ -14,6 +14,8 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  */
 public class RobotActions {
     public static final String HASH = "862e56df";
+    /** The running routine's side, "red" or "blue"; set before it starts. */
+    public String alliance = "red";
 
     private DcMotorEx launch1, launch2, intake, ballmove;
 

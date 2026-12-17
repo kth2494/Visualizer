@@ -25,6 +25,7 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /** 블록 에디터의 "Java Classes" 아래에 AutoShooter 블록으로 나타남. */
 public class AutoShooter extends BlocksOpModeCompanion {
@@ -49,7 +50,7 @@ public class AutoShooter extends BlocksOpModeCompanion {
     static VoltageSensor battery;
     static AprilTagProcessor tags;
     static VisionPortal portal;
-    static volatile int firstId; // 우리 동맹 CELL 태그의 첫 ID (red 30, blue 38)
+    static int firstId; // 우리 동맹 CELL 태그의 첫 ID (red 30, blue 38)
     // SDK 12 BIOBUZZ 라이브러리: CELL마다 태그 4개가 클러스터 하나로 정의돼 있고, 검출도 클러스터 단위로 나옴
     static final AprilTagLibrary LIB = AprilTagGameDatabase.getBioBuzzTagLibrary();
     static double lastRange, targetRpm, lastShotDist;
@@ -104,50 +105,22 @@ public class AutoShooter extends BlocksOpModeCompanion {
     }
 
     // ===== Pedro 오토 연결 (Visualizer 하드웨어 초기화 코드, 모든 오토 공통):
-    //   AutoShooter.autoStart("turret", "shooter", "Webcam 1");
+    //   AutoShooter.autoStart("turret", "shooter", "Webcam 1", () -> alliance);
     //   AutoShooter.feeder = on -> { ... };
     //   schedule(infinite(AutoShooter::autoUpdate));
     // 동작에서 autoSpin/autoFire를 켜고 끔 =====
 
     /**
      * 오토 init: 실행 중인 OpMode를 직접 찾으므로 this 없이 RobotActions 안에서도 컴파일됨. 터렛 영점을 잡음.
-     * 동맹은 init 중 gamepad1 X(blue)/B(red)로 고르고, 고른 값은 저장돼 다음 오토에도 그대로 쓰임.
+     * 동맹은 Visualizer의 Alliance 토글이 만든 alliance 변수를 매 루프 읽음 (RobotActions에선 시작할 때 정해짐).
      */
-    public static void autoStart(String turretName, String shooterName, String webcamName) {
-        LinearOpMode op = (LinearOpMode) OpModeManagerImpl.getOpModeManagerOfActivity(AppUtil.getInstance().getActivity()).getActiveOpMode();
-        attach(op);
-        init(turretName, shooterName, webcamName, savedAlliance(), true);
-        // 생성된 오토는 init 루프 없이 waitForStart()에서 멈춰 있으므로, 토글은 별도 스레드에서 읽음
-        new Thread(() -> {
-            while (op.opModeInInit()) {
-                String pick = op.gamepad1.x ? "blue" : op.gamepad1.b ? "red" : null;
-                if (pick != null && !pick.equals(allianceName())) {
-                    setAlliance(pick);
-                    ReadWriteFile.writeFile(allianceFile(), pick);
-                }
-                op.telemetry.addLine("Alliance: " + allianceName().toUpperCase() + "   (X blue / B red)");
-                op.telemetry.update();
-                op.sleep(50);
-            }
-        }).start();
+    public static void autoStart(String turretName, String shooterName, String webcamName, Supplier<String> alliance) {
+        attach((LinearOpMode) OpModeManagerImpl.getOpModeManagerOfActivity(AppUtil.getInstance().getActivity()).getActiveOpMode());
+        autoAlliance = alliance;
+        init(turretName, shooterName, webcamName, alliance.get(), true);
     }
 
-    static String allianceName() {
-        return firstId == 38 ? "blue" : "red";
-    }
-
-    static File allianceFile() {
-        return AppUtil.getInstance().getSettingsFile("alliance.txt");
-    }
-
-    static String savedAlliance() {
-        try {
-            String a = ReadWriteFile.readFile(allianceFile()).trim();
-            return a.equals("blue") ? "blue" : "red";
-        } catch (Exception e) { // 처음엔 파일 없음
-            return "red";
-        }
-    }
+    static Supplier<String> autoAlliance;
 
     /** 피더 켜기/끄기. Visualizer 하드웨어 초기화 코드에서 지정 (예: on -> { intake.setPower(on ? 1 : 0); }) */
     public static Consumer<Boolean> feeder;
@@ -165,6 +138,7 @@ public class AutoShooter extends BlocksOpModeCompanion {
     }
 
     public static void autoUpdate() {
+        setAlliance(autoAlliance.get());
         aim();
         shooterUpdate(autoSpin || autoFire);
         boolean feed = feedOk(autoFire);

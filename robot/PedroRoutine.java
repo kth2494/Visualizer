@@ -33,6 +33,8 @@ public class PedroRoutine {
     public static final int VERSION = 1;
 
     public final String name;
+    /** The side set in the Visualizer, "red" or "blue" (red when unset). */
+    public final String alliance;
     public final Pose start;
     public final int pathCount;
     /** Why this routine must not run; empty when it is ready. */
@@ -46,12 +48,13 @@ public class PedroRoutine {
     /** Parses and builds everything now, so mistakes show during Init, not mid-auto. */
     public PedroRoutine(String json, Follower follower, String actionsHash,
                         BiFunction<String, String, Command> actions) {
-        String name = "?";
+        String name = "?", alliance = "red";
         Pose start = null;
         int pathCount = 0;
         try {
             JSONObject root = new JSONObject(json);
             name = root.optString("name", "?");
+            if ("blue".equals(root.optString("alliance"))) alliance = "blue";
             if (!FORMAT.equals(root.optString("format")) || root.optInt("version") != VERSION) {
                 throw new JSONException("not a version " + VERSION + " routine; update the robot code or the Visualizer");
             }
@@ -92,6 +95,7 @@ public class PedroRoutine {
             problems.add("Cannot read this routine: " + e);
         }
         this.name = name;
+        this.alliance = alliance;
         this.start = start;
         this.pathCount = pathCount;
     }

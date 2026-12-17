@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Plus, Trash2, X } from "@lucide/svelte";
-  import type { ActionDef, HardwareCode } from "../../types";
-  import { setActions, setHardware } from "../../model/commands";
+  import type { ActionDef, Alliance, HardwareCode } from "../../types";
+  import { setActions, setAlliance, setHardware } from "../../model/commands";
   import { useProject } from "../../state/project.svelte";
   import { saveActionDefaults } from "../session/actionDefaults";
   import type { Command } from "../../model/commands";
@@ -26,6 +26,11 @@
 
   let actions = $derived(project.doc.actions ?? []);
   let hardware = $derived(project.doc.hardware ?? EMPTY_HARDWARE);
+  let alliance = $derived(project.doc.alliance ?? "red");
+  const ALLIANCES: [Alliance, string][] = [
+    ["red", "Red"],
+    ["blue", "Blue"],
+  ];
 
   const codeClass = [fieldClass, "font-mono text-xs"];
   const newId = () =>
@@ -99,6 +104,32 @@
       actions run after a path while the robot waits; while-driving actions
       start before a path and stop when it ends.
     </p>
+
+    <section class={[sectionClass, "flex items-center gap-3"]}>
+      <div class="mr-auto flex flex-col gap-0.5">
+        <h3 class={sectionTitleClass}>Alliance for this auto</h3>
+        <p class="text-xs text-body">
+          Saved with this auto only. Action code reads it as
+          <code class="font-mono">alliance</code> ("red" or "blue").
+        </p>
+      </div>
+      <div class="flex gap-1" role="radiogroup" aria-label="Alliance">
+        {#each ALLIANCES as [value, label] (value)}
+          <Button
+            size="sm"
+            variant={alliance === value ? "primary" : "ghost"}
+            role="radio"
+            aria-checked={alliance === value}
+            class={alliance === value
+              ? value === "red"
+                ? "bg-red-600! text-white!"
+                : "bg-blue-600! text-white!"
+              : ""}
+            onclick={() => project.apply(setAlliance(value))}>{label}</Button
+          >
+        {/each}
+      </div>
+    </section>
 
     {#each actions as action, i (action.id)}
       <section class={[sectionClass, "flex flex-col gap-2"]}>

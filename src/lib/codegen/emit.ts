@@ -120,6 +120,9 @@ export function emitPathMethods(
     .join("\n\n");
 }
 
+export const allianceField = (alliance: string) =>
+  `private final String alliance = "${alliance}";`;
+
 /** User-pasted text, indented; empty text emits nothing at all. */
 function block(text = "", indent: string, before = "\n", after = ""): string {
   const lines = text.split("\n").filter((line) => line.trim() !== "");
@@ -209,7 +212,7 @@ ${spec.imports("opmode", { interpolator: model.usesInterpolator })}${block(model
 
 ${emitWarnings(model, spec)}${spec.classOpen(model.options.className, "opmode")}
 
-${spec.followerField()}${block(model.hardware?.fields, "    ")}
+${spec.followerField()}${model.alliance || model.hardware ? `\n    ${allianceField(model.alliance ?? "red")}` : ""}${block(model.hardware?.fields, "    ")}
 
 ${fields}
 

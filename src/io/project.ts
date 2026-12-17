@@ -5,6 +5,7 @@ import {
 } from "../config/defaults";
 import type {
   ActionDef,
+  Alliance,
   FieldPoint,
   HardwareCode,
   Path,
@@ -41,6 +42,8 @@ export interface ProjectDoc {
   /** Absent rather than empty, so files without actions are unchanged. */
   actions?: ActionDef[];
   hardware?: HardwareCode;
+  /** This auto's own side; unlike actions it is not shared between autos. */
+  alliance?: Alliance;
 }
 
 export type LoadResult =
@@ -102,6 +105,8 @@ export function projectFromJson(
   if (actions) doc.actions = actions;
   const hardware = normalizeHardware(project.hardware);
   if (hardware) doc.hardware = hardware;
+  if (project.alliance === "red" || project.alliance === "blue")
+    doc.alliance = project.alliance;
   return { ok: true, doc, warnings };
 }
 

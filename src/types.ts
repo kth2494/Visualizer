@@ -100,6 +100,9 @@ export type ActionDef =
       reachCm?: number;
     };
 
+/** Which side an auto plays; action code reads it as the `alliance` string. */
+export type Alliance = "red" | "blue";
+
 /** Java text the sequential export adds around the generated OpMode. */
 export interface HardwareCode {
   imports: string;

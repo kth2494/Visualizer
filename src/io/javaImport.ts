@@ -467,6 +467,13 @@ function parse(text: string, base: ProjectDoc): JavaImportResult {
       .filter((line) => line.startsWith("import "))
       .map((line) => line.trim()),
   );
+  const allianceLine = linesOf.findIndex((line) =>
+    /^\s*private final String alliance = "(red|blue)";\s*$/.test(line),
+  );
+  if (allianceLine >= 0) {
+    doc.alliance = linesOf[allianceLine].includes('"blue"') ? "blue" : "red";
+    linesOf.splice(allianceLine, 1);
+  } else delete doc.alliance;
   const hardware: HardwareCode = {
     imports: linesOf
       .filter(
@@ -490,7 +497,7 @@ function parse(text: string, base: ProjectDoc): JavaImportResult {
     lines,
     className,
     sequence,
-    { actions: doc.actions, hardware: doc.hardware },
+    { actions: doc.actions, hardware: doc.hardware, alliance: doc.alliance },
   );
   const lost = firstDifference(sameNumbers(text), rebuilt);
   if (lost !== null) {

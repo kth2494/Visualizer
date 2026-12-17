@@ -17,15 +17,16 @@ once, together with `RobotActions.java` from the Visualizer
   - imports: `import org.firstinspires.ftc.teamcode.AutoShooter;`,
     `import static com.pedropathing.ivy.Scheduler.schedule;`,
     `import static com.pedropathing.ivy.commands.Commands.infinite;`
-  - init code: `AutoShooter.autoStart("turret", "shooter", "Webcam 1");`,
+  - init code: `AutoShooter.autoStart("turret", "shooter", "Webcam 1", () -> alliance);`,
     `AutoShooter.feeder = on -> { /* feeder motors on/off */ };`,
     `schedule(infinite(AutoShooter::autoUpdate));`
   - actions: `AutoShooter.autoSpin(true);` while driving to the shot,
     `AutoShooter.autoFire(true);` … `AutoShooter.autoFire(false);` after it.
 
-  During Init, gamepad1 X picks blue and B picks red; the choice is saved
-  on the robot, so press it only when the alliance changes. Line the turret
-  up straight ahead before Init.
+  Each auto's side comes from the Red/Blue toggle at the top of Robot
+  actions: the Java export writes it as the `alliance` field, and Send to
+  robot hands it to `RobotActions.alliance` before the routine starts. Line
+  the turret up straight ahead before Init.
 
 Needs Pedro 3, `com.pedropathing.ivy:core` and `:pedro` 1.1.1, and
 `org.firstinspires.ftc.teamcode.pedro.Constants`. Reinstall only when robot

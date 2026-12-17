@@ -2,6 +2,7 @@
   import { Check, Copy, Download, X } from "@lucide/svelte";
   import type {
     ActionDef,
+    Alliance,
     HardwareCode,
     StartPose,
     Path,
@@ -33,6 +34,7 @@
     sequence: SequenceItem[];
     actions?: ActionDef[];
     hardware?: HardwareCode;
+    alliance?: Alliance;
   }
 
   let {
@@ -42,6 +44,7 @@
     sequence,
     actions,
     hardware,
+    alliance,
   }: Props = $props();
 
   const TITLES: Record<Format, string> = {
@@ -81,7 +84,7 @@
           lines,
           className,
           sequence,
-          { actions, hardware },
+          { actions, hardware, alliance },
         );
     }
   }

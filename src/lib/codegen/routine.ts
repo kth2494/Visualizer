@@ -1,5 +1,6 @@
 import type {
   ActionDef,
+  Alliance,
   HardwareCode,
   Path,
   SequenceItem,
@@ -59,6 +60,8 @@ export interface Routine {
   name: string;
   /** Must match RobotActions.HASH, or the robot runs stale action code. */
   actionsHash: string;
+  /** Handed to RobotActions.alliance before the routine runs. */
+  alliance?: Alliance;
   start: RoutinePose;
   paths: Record<string, RoutinePath>;
   steps: RoutineStep[];
@@ -72,6 +75,7 @@ export interface RoutineSource {
   sequence?: SequenceItem[];
   actions?: ActionDef[];
   hardware?: HardwareCode;
+  alliance?: Alliance;
 }
 
 export function buildRoutine(doc: RoutineSource, name: string): Routine {
@@ -168,6 +172,7 @@ export function buildRoutine(doc: RoutineSource, name: string): Routine {
     version: ROUTINE_VERSION,
     name,
     actionsHash: actionsHash(doc.actions, doc.hardware),
+    ...(doc.alliance ? { alliance: doc.alliance } : {}),
     start: pose(model.startPoseVar),
     paths: Object.fromEntries(
       model.paths.map((p) => [p.methodName, path(p.expression)]),
@@ -252,6 +257,8 @@ ${imports ? `${imports}\n` : ""}
  */
 public class RobotActions {
     public static final String HASH = "${actionsHash(actions, hardware)}";
+    /** The running routine's side, "red" or "blue"; set before it starts. */
+    public String alliance = "red";
 ${fields ? `\n${fields}\n` : ""}
     private final HardwareMap hardwareMap;
 

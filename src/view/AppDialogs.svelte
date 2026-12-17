@@ -56,6 +56,7 @@
   sequence={project.doc.sequence}
   actions={project.doc.actions}
   hardware={project.doc.hardware}
+  alliance={project.doc.alliance}
 />
 
 <ActionsDialog bind:isOpen={dialogs.actions} />

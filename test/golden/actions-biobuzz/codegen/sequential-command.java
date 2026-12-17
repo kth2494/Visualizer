@@ -22,6 +22,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 public class Auto extends LinearOpMode {
 
     private Follower follower;
+    private final String alliance = "red";
     private DcMotorEx launch1, launch2, intake, ballmove;
 
     private final PoseFactory poseFactory = PoseFactory.degrees();

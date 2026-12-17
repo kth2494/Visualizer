@@ -24,7 +24,11 @@ export function javaFilesFor(
         doc.lines,
         className,
         doc.sequence,
-        { actions: doc.actions, hardware: doc.hardware },
+        {
+          actions: doc.actions,
+          hardware: doc.hardware,
+          alliance: doc.alliance,
+        },
       ),
     };
   });

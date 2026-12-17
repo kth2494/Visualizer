@@ -1,4 +1,4 @@
-import type { HardwareCode } from "../../types";
+import type { Alliance, HardwareCode } from "../../types";
 
 export type ExportMode = "full" | "class" | "coordinates";
 
@@ -78,4 +78,6 @@ export interface ExportModel {
   usesInterpolator: boolean;
   /** Pasted into the full OpMode; absent or empty blocks emit nothing. */
   hardware?: HardwareCode;
+  /** Emitted as the `alliance` field the pasted code can read. */
+  alliance?: Alliance;
 }
