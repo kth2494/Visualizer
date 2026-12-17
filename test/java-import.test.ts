@@ -51,6 +51,18 @@ describe("opening an exported sequential command", () => {
     expect(load(reformatted).warnings).toEqual([]);
   });
 
+  it("reads a file exported before StuckGuard", () => {
+    const original = exportOf(loadProject(fixtures[0].text));
+    const old = original.replace(
+      "import static org.firstinspires.ftc.teamcode.StuckGuard.follow;",
+      "import static com.pedropathing.ivy.pedro.PedroCommands.follow;",
+    );
+    expect(old).not.toBe(original);
+    const result = load(old);
+    expect(result.doc.hardware?.imports ?? "").not.toContain("follow");
+    expect(exportOf(result.doc)).toBe(original);
+  });
+
   it("brings back actions the browser does not have", () => {
     const doc = loadProject(
       fixtures.find((f) => f.name === "actions-biobuzz")!.text,

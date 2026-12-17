@@ -11,7 +11,7 @@ import com.pedropathing.paths.interpolator.PiecewiseInterpolator;
 
 import static com.pedropathing.ivy.commands.Commands.waitMs;
 import static com.pedropathing.ivy.groups.Groups.sequential;
-import static com.pedropathing.ivy.pedro.PedroCommands.follow;
+import static org.firstinspires.ftc.teamcode.StuckGuard.follow;
 
 import org.json.JSONArray;
 import org.json.JSONException;

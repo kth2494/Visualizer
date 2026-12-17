@@ -76,6 +76,8 @@ public class PedroRoutineRun extends LinearOpMode {
         if (isStopRequested() || routine == null || !routine.problems.isEmpty()) return;
 
         actions.alliance = routine.alliance;
+        StuckGuard.escapes = 0;
+        StuckGuard.last = "";
         schedule(routine.command());
         while (opModeIsActive()) {
             follower.update();
@@ -84,6 +86,8 @@ public class PedroRoutineRun extends LinearOpMode {
             telemetry.addData("x", follower.pose().x());
             telemetry.addData("y", follower.pose().y());
             telemetry.addData("heading", follower.pose().heading());
+            if (StuckGuard.escapes > 0 || !StuckGuard.last.isEmpty())
+                telemetry.addData("stuck escapes", StuckGuard.escapes + ", " + StuckGuard.last);
             telemetry.update();
         }
     }

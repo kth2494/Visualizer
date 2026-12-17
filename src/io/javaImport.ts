@@ -467,6 +467,10 @@ function parse(text: string, base: ProjectDoc): JavaImportResult {
       .filter((line) => line.startsWith("import "))
       .map((line) => line.trim()),
   );
+  // Exports before StuckGuard followed with Pedro's own command.
+  standardImports.add(
+    "import static com.pedropathing.ivy.pedro.PedroCommands.follow;",
+  );
   const allianceLine = linesOf.findIndex((line) =>
     /^\s*private final String alliance = "(red|blue)";\s*$/.test(line),
   );

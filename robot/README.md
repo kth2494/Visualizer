@@ -11,6 +11,11 @@ once, together with `RobotActions.java` from the Visualizer
   sequential export writes.
 - `PedroRoutineRun.java` is the "기리고차 경로 실행" OpMode: pick a routine
   with D-pad up/down during Init.
+- `StuckGuard.java` (required) follows each path like Pedro's `follow`, but
+  a robot pinned on a wall or the HIVE backs off 6 in and drives straight to
+  the path's end, at most twice, then moves on to the next step instead of
+  pushing there for the rest of the auto. Exported OpModes import it too.
+  It needs odometry pods (Pinpoint); tune the numbers at the top of the file.
 - `AutoShooter.java` (optional) aims the webcam turret and runs the learned
   flywheel speed. To use it in every auto, put these in the Visualizer's
   hardware code (the same text works in the Java export and in RobotActions):
