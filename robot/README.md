@@ -18,7 +18,8 @@ once, together with `RobotActions.java` from the Visualizer
     `import static com.pedropathing.ivy.Scheduler.schedule;`,
     `import static com.pedropathing.ivy.commands.Commands.infinite;`
   - init code: `AutoShooter.autoStart("turret", "shooter", "Webcam 1", () -> alliance);`,
-    `AutoShooter.feeder = on -> { /* feeder motors on/off */ };`,
+    `AutoShooter.usePinpoint("pinpoint1");` (keeps the turret on the CELL
+    while the robot turns), `AutoShooter.feeder = on -> { /* feeder motors on/off */ };`,
     `schedule(infinite(AutoShooter::autoUpdate));`
   - actions: `AutoShooter.autoSpin(true);` while driving to the shot,
     `AutoShooter.autoFire(true);` … `AutoShooter.autoFire(false);` after it.

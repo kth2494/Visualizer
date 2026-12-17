@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode;
 
 import android.util.Size;
 
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -13,6 +14,7 @@ import com.qualcomm.robotcore.util.ReadWriteFile;
 import org.firstinspires.ftc.robotcore.external.BlocksOpModeCompanion;
 import org.firstinspires.ftc.robotcore.external.ExportToBlocks;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
@@ -33,6 +35,8 @@ public class AutoShooter extends BlocksOpModeCompanion {
     static final double TURRET_TICKS_PER_DEG = 537.7 * 5.0 / 360.0; // 모터 CPR × 기어비 / 360
     static final double TURRET_MIN_DEG = -170, TURRET_MAX_DEG = 170; // 케이블 보호
     static final double AIM_TOL_DEG = 3;                             // 터렛이 목표 각도 이만큼 안에 있어야 피드
+    static final int TURRET_SIGN = 1;                                // 터렛이 CELL 반대쪽으로 돌면 -1
+    static final double TURRET_POWER = 0.6;
     static final double SHOOTER_TICKS_PER_REV = 28;                  // 플라이휠 모터 엔코더 CPR
     static final double CAMERA_PITCH_DEG = 30;                       // 카메라가 위로 기울어진 각도 (CELL 밑면 태그를 올려다봄)
     static double kS = 0.05, kV = 0.00045, kP = 0.002;               // calibrate 블록으로 측정해서 교체
@@ -42,6 +46,7 @@ public class AutoShooter extends BlocksOpModeCompanion {
     static final double STEP_START = 60;                             // 처음 피드백 한 번당 RPM 보정량
     static final double STEP_MIN = 10;                               // 많이 쏜 칸도 최소 이만큼은 움직임
     static final double HALF_SHOTS = 10;                             // 한 칸에서 이만큼 쏘면 보정량이 절반
+    static final double FALLBACK_DIST = 48;                          // 태그를 한 번도 못 봤을 때 이 거리의 RPM으로 쏨 (inch)
     static final double[] DIST = {24, 36, 48, 60, 72};               // inch
     static final double[] DEFAULT_RPM = {2600, 2900, 3200, 3500, 3800};
 
@@ -55,6 +60,17 @@ public class AutoShooter extends BlocksOpModeCompanion {
     static final AprilTagLibrary LIB = AprilTagGameDatabase.getBioBuzzTagLibrary();
     static double lastRange, targetRpm, lastShotDist;
     static boolean prevShort, prevLong, feeding;
+    static double[] undoRpm;   // 마지막 피드백 직전의 표 (한 번만 되돌림)
+    static String status = ""; // 텔레메트리 한 줄: 지금 왜 안 쏘는지
+    static GoBildaPinpointDriver pinpoint; // 로봇 heading (없으면 0으로 봄)
+    static double fieldTarget; // CELL 방향 = 터렛 각도 + 로봇 heading 기준 (NaN: 아직 모름)
+    enum Mode { AIM, STOPPED, HOME }
+    static Mode mode;
+    // 최근 터렛 각도/heading 기록: 카메라 프레임을 찍은 순간의 값으로 계산하려고 (프레임은 수십 ms 늦게 옴)
+    static final int HISTORY = 32;
+    static final long[] histNs = new long[HISTORY];
+    static final double[] histTurret = new double[HISTORY], histHeading = new double[HISTORY];
+    static int histNext;
 
     /** Java OpMode에서 쓸 때 init 전에 호출: AutoShooter.attach(this). 블록 OpMode에선 필요 없음 */
     public static void attach(LinearOpMode op) {
@@ -74,13 +90,16 @@ public class AutoShooter extends BlocksOpModeCompanion {
         lastRange = -1; targetRpm = 0; lastShotDist = -1; prevShort = prevLong = feeding = false;
         countShots = true;
         autoSpin = autoFire = autoFeeding = false;
+        undoRpm = null; status = ""; pinpoint = null; fieldTarget = Double.NaN; mode = Mode.AIM;
+        Arrays.fill(histNs, 0); histNext = 0;
 
         turret = hardwareMap.get(DcMotorEx.class, turretName);
         // 엔코더 값은 OpMode가 바뀌어도 남음(허브 전원이 꺼지기 전까지): 오토에서만 지금 위치를 정면(0°)으로
         if (zeroTurret) turret.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         turret.setTargetPosition(zeroTurret ? 0 : turret.getCurrentPosition()); // init 중엔 움직이지 않음
         turret.setMode(DcMotor.RunMode.RUN_TO_POSITION);
-        turret.setPower(0.6);
+        turret.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        turret.setPower(TURRET_POWER);
 
         shooter = hardwareMap.get(DcMotorEx.class, shooterName);
         shooter.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
@@ -105,8 +124,40 @@ public class AutoShooter extends BlocksOpModeCompanion {
         else throw new IllegalArgumentException("동맹은 red 또는 blue: " + alliance);
     }
 
+    @ExportToBlocks(heading = "Pinpoint로 로봇 방향 읽기", comment = "init에서 AutoShooter 초기화 다음에 한 번. 로봇이 돌아도 터렛이 CELL 쪽을 유지",
+            parameterLabels = {"Pinpoint 이름"})
+    public static void usePinpoint(String name) {
+        pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, name);
+    }
+
+    @ExportToBlocks(heading = "터렛 자동조준 긴급정지", comment = "터렛 모터를 끄고 그 자리에 브레이크. 피더는 RPM만 맞으면 계속 허용")
+    public static void stopAim() {
+        if (mode == Mode.STOPPED) return;
+        mode = Mode.STOPPED;
+        turret.setPower(0);
+        fieldTarget = Double.NaN;
+    }
+
+    @ExportToBlocks(heading = "터렛 위치 초기화", comment = "자동조준을 멈추고 터렛을 영점(정면 0°)으로 돌림. 다시 켜기 전까지 유지")
+    public static void homeTurret() {
+        if (mode == Mode.HOME) return;
+        mode = Mode.HOME;
+        turret.setTargetPosition(0);
+        turret.setPower(TURRET_POWER);
+        fieldTarget = Double.NaN;
+    }
+
+    @ExportToBlocks(heading = "터렛 자동조준 다시 켜기", comment = "긴급정지/위치 초기화 뒤 자동조준으로 돌아감 (지금 자리에서 시작)")
+    public static void resumeAim() {
+        if (mode == Mode.AIM) return;
+        mode = Mode.AIM;
+        turret.setTargetPosition(turret.getCurrentPosition());
+        turret.setPower(TURRET_POWER);
+    }
+
     // ===== Pedro 오토 연결 (Visualizer 하드웨어 초기화 코드, 모든 오토 공통):
     //   AutoShooter.autoStart("turret", "shooter", "Webcam 1", () -> alliance);
+    //   AutoShooter.usePinpoint("pinpoint1");
     //   AutoShooter.feeder = on -> { ... };
     //   schedule(infinite(AutoShooter::autoUpdate));
     // 동작에서 autoSpin/autoFire를 켜고 끔 =====
@@ -120,6 +171,12 @@ public class AutoShooter extends BlocksOpModeCompanion {
         autoAlliance = alliance;
         init(turretName, shooterName, webcamName, alliance.get(), true);
         countShots = false; // 오토엔 피드백이 없으니 쏜 횟수를 세지 않음 (세면 텔레옵 보정량만 줄어듦)
+        telemetry.addLine("AutoShooter: " + allianceName().toUpperCase()); // Java 오토는 init 루프가 없어 여기서 한 번 보여 줌
+        telemetry.update();
+    }
+
+    static String allianceName() {
+        return firstId == 38 ? "blue" : "red";
     }
 
     static Supplier<String> autoAlliance;
@@ -153,27 +210,39 @@ public class AutoShooter extends BlocksOpModeCompanion {
 
     @ExportToBlocks(heading = "터렛 조준", comment = "매 루프 호출. CELL까지 수평 거리(inch), 못 보면 -1")
     public static double aim() {
+        double turretNow = turret.getCurrentPosition() / TURRET_TICKS_PER_DEG;
+        double headingNow = heading();
+        remember(System.nanoTime(), turretNow, headingNow);
         List<AprilTagDetection> fresh = tags.getFreshDetections();
-        if (fresh == null) return lastRange; // 새 프레임 없음: 이전 값 유지
-        // 우리 CELL 2개 중 클러스터가 더 많이 보이는 쪽을 겨냥 (팁되면 내려간 CELL은 안 보임)
-        String cell0 = LIB.lookupCluster(firstId).name, cell1 = LIB.lookupCluster(firstId + 4).name;
-        AprilTagClusterDetection best = null;
-        for (AprilTagDetection d : fresh) {
-            if (!(d instanceof AprilTagClusterDetection) || d.ftcPose == null) continue;
-            AprilTagClusterDetection c = (AprilTagClusterDetection) d;
-            if (!c.metadata.name.equals(cell0) && !c.metadata.name.equals(cell1)) continue;
-            if (best == null || c.percentClusterFound > best.percentClusterFound) best = c;
+        if (fresh != null) { // null: 새 프레임 없음 → 이전 값 유지
+            // 우리 CELL 2개 중 클러스터가 더 많이 보이는 쪽을 겨냥 (팁되면 내려간 CELL은 안 보임)
+            String cell0 = LIB.lookupCluster(firstId).name, cell1 = LIB.lookupCluster(firstId + 4).name;
+            AprilTagClusterDetection best = null;
+            for (AprilTagDetection d : fresh) {
+                if (!(d instanceof AprilTagClusterDetection) || d.ftcPose == null) continue;
+                AprilTagClusterDetection c = (AprilTagClusterDetection) d;
+                if (!c.metadata.name.equals(cell0) && !c.metadata.name.equals(cell1)) continue;
+                if (best == null || c.percentClusterFound > best.percentClusterFound) best = c;
+            }
+            if (best == null) {
+                lastRange = -1;
+            } else {
+                double p = Math.toRadians(CAMERA_PITCH_DEG);
+                double x = best.ftcPose.x;
+                double y = best.ftcPose.y * Math.cos(p) - best.ftcPose.z * Math.sin(p); // 기울어진 카메라 → 수평 전방 거리
+                lastRange = Math.hypot(x, y);
+                double bearing = Math.toDegrees(Math.atan2(-x, y)); // +면 CELL이 왼쪽
+                int k = sampleAt(best.frameAcquisitionNanoTime);
+                double target = fieldTargetFrom(histTurret[k], histHeading[k], bearing);
+                // 데드밴드 1°: 작은 흔들림엔 목표를 안 바꿈
+                if (Double.isNaN(fieldTarget) || Math.abs(AngleUnit.normalizeDegrees(target - fieldTarget)) >= 1.0) {
+                    fieldTarget = target;
+                }
+            }
         }
-        if (best == null) { lastRange = -1; return -1; }
-        double p = Math.toRadians(CAMERA_PITCH_DEG);
-        double x = best.ftcPose.x;
-        double y = best.ftcPose.y * Math.cos(p) - best.ftcPose.z * Math.sin(p); // 기울어진 카메라 → 수평 전방 거리
-        lastRange = Math.hypot(x, y);
-        double bearing = Math.toDegrees(Math.atan2(-x, y)); // +면 CELL이 왼쪽
-        if (Math.abs(bearing) >= 1.0) { // 데드밴드
-            double turretDeg = turret.getCurrentPosition() / TURRET_TICKS_PER_DEG;
-            // 터렛이 반대로 돌면 '-'를 '+'로
-            double goal = reachable(turretDeg - bearing, turretDeg);
+        // 태그를 놓쳐도 로봇이 돈 만큼 반대로 돌려 마지막 CELL 방향을 유지
+        if (mode == Mode.AIM && !Double.isNaN(fieldTarget)) {
+            double goal = reachable(goalFrom(fieldTarget, headingNow), turretNow);
             turret.setTargetPosition((int) Math.round(goal * TURRET_TICKS_PER_DEG));
         }
         return lastRange;
@@ -182,8 +251,12 @@ public class AutoShooter extends BlocksOpModeCompanion {
     @ExportToBlocks(heading = "슈터 제어", comment = "매 루프 호출. 켜면 거리에 맞는 RPM으로 회전",
             parameterLabels = {"켜기"})
     public static void shooterUpdate(boolean spin) {
-        targetRpm = (spin && lastRange > 0) ? rpmFor(lastRange) : (spin ? targetRpm : 0);
-        if (targetRpm <= 0) { shooter.setPower(0); return; }
+        if (!spin) targetRpm = 0;
+        else if (lastRange > 0) targetRpm = rpmFor(lastRange);
+        else if (targetRpm <= 0) targetRpm = rpmFor(FALLBACK_DIST); // 태그를 한 번도 못 봄: 기본 거리로
+        if (targetRpm <= 0) { shooter.setPower(0); status = "꺼짐"; return; }
+        status = (ready() ? "준비됨" : String.format("가속 중 %.0f/%.0f", rpmNow(), targetRpm))
+                + (lastRange > 0 ? "" : " · 태그 없음");
         double target = targetRpm * SHOOTER_TICKS_PER_REV / 60.0;
         double ff = (kS + kV * target) * (12.0 / battery.getVoltage());
         double boost = feeding ? FEED_BOOST : 0;
@@ -193,8 +266,7 @@ public class AutoShooter extends BlocksOpModeCompanion {
     @ExportToBlocks(heading = "발사 준비됨?", comment = "플라이휠이 목표 RPM ±3% 안이면 true")
     public static boolean ready() {
         if (targetRpm <= 0) return false;
-        double rpmNow = shooter.getVelocity() * 60.0 / SHOOTER_TICKS_PER_REV;
-        return Math.abs(rpmNow - targetRpm) / targetRpm < READY_TOL;
+        return Math.abs(rpmNow() - targetRpm) / targetRpm < READY_TOL;
     }
 
     @ExportToBlocks(heading = "발사 기록", comment = "공을 밀어 넣는 순간 호출 (피드백용 거리 저장)")
@@ -205,17 +277,23 @@ public class AutoShooter extends BlocksOpModeCompanion {
     @ExportToBlocks(heading = "연사 피드 허용?", comment = "매 루프 호출. true인 동안 피더를 돌림. 시작은 ±3%, 연사 중엔 ±8%까지",
             parameterLabels = {"발사 버튼"})
     public static boolean feedOk(boolean fireBtn) {
-        if (!fireBtn || targetRpm <= 0) { feeding = false; return false; }
-        double err = Math.abs(shooter.getVelocity() * 60.0 / SHOOTER_TICKS_PER_REV - targetRpm) / targetRpm;
-        // 터렛이 목표로 도는 중(하이브 팁, 반대쪽으로 회전)엔 피드 멈춤
-        boolean aimed = Math.abs(turret.getTargetPosition() - turret.getCurrentPosition())
+        if (!fireBtn) { feeding = false; return false; }
+        if (targetRpm <= 0) { feeding = false; status = "대기 - 슈터 꺼짐 (켜기 필요)"; return false; }
+        double err = Math.abs(rpmNow() - targetRpm) / targetRpm;
+        // 터렛이 목표로 도는 중(하이브 팁, 반대쪽으로 회전)엔 피드 멈춤. 긴급정지 중엔 운전자가 조준
+        boolean aimed = mode == Mode.STOPPED || Math.abs(turret.getTargetPosition() - turret.getCurrentPosition())
                 < AIM_TOL_DEG * TURRET_TICKS_PER_DEG;
         if (!feeding) {
-            if (err >= READY_TOL || !aimed || lastRange <= 0) return false;
+            if (err >= READY_TOL) { status = String.format("대기 - 가속 %.0f/%.0f", rpmNow(), targetRpm); return false; }
+            if (!aimed) { status = "대기 - 조준 중"; return false; }
             feeding = true;
-            recordShot(); // 연사 시작 = 발사 기록
+            recordShot(); // 연사 시작 = 발사 기록 (태그 없이 쏜 공은 학습 안 함)
         }
-        return err < BURST_TOL && aimed; // 너무 떨어지거나 조준이 벗어나면 잠깐 멈추고, 돌아오면 이어서 피드
+        // 너무 떨어지거나 조준이 벗어나면 잠깐 멈추고, 돌아오면 이어서 피드
+        boolean ok = err < BURST_TOL && aimed;
+        status = ok ? (lastRange > 0 ? "발사 중" : "발사 중 (태그 없음, 기본 RPM)")
+                : (aimed ? "잠깐 멈춤 - 속도 회복" : "잠깐 멈춤 - 조준");
+        return ok;
     }
 
     @ExportToBlocks(heading = "명중 피드백", comment = "매 루프 호출. 버튼을 누른 순간 한 번만 반영되고 바로 저장",
@@ -226,12 +304,21 @@ public class AutoShooter extends BlocksOpModeCompanion {
         prevShort = shortBtn; prevLong = longBtn;
     }
 
+    @ExportToBlocks(heading = "마지막 피드백 취소", comment = "짧았음/길었음을 잘못 눌렀을 때. 한 번만 되돌리며, 계속 불러도 그대로")
+    public static void undoFeedback() {
+        if (undoRpm == null) return;
+        rpm = undoRpm;
+        undoRpm = null;
+        save();
+    }
+
     @ExportToBlocks(heading = "상태 표시", comment = "텔레메트리에 거리/RPM 추가 (telemetry.update는 블록에서)")
     public static void showTelemetry() {
+        telemetry.addData("shooter", status);
+        telemetry.addData("turret", "%s %.0f°  (%s)", mode == Mode.AIM ? "자동조준" : mode == Mode.HOME ? "영점" : "정지",
+                turret.getCurrentPosition() / TURRET_TICKS_PER_DEG, allianceName().toUpperCase());
         telemetry.addData("range (in)", "%.1f", lastRange);
-        telemetry.addData("rpm target/now", "%.0f / %.0f", targetRpm,
-                shooter.getVelocity() * 60.0 / SHOOTER_TICKS_PER_REV);
-        telemetry.addData("ready", ready());
+        telemetry.addData("rpm target/now", "%.0f / %.0f", targetRpm, rpmNow());
         telemetry.addData("table", Arrays.toString(rpm));
         telemetry.addData("shots", Arrays.toString(shots));
     }
@@ -272,6 +359,45 @@ public class AutoShooter extends BlocksOpModeCompanion {
     }
 
     // ===== 내부 =====
+    static double rpmNow() {
+        return shooter.getVelocity() * 60.0 / SHOOTER_TICKS_PER_REV;
+    }
+
+    /** 로봇 heading(도, 왼쪽 회전 +). Pinpoint의 heading만 새로 읽음 */
+    static double heading() {
+        if (pinpoint == null) return 0;
+        pinpoint.update(GoBildaPinpointDriver.ReadData.ONLY_UPDATE_HEADING);
+        return pinpoint.getHeading(AngleUnit.DEGREES);
+    }
+
+    static void remember(long ns, double turretDeg, double headingDeg) {
+        histNs[histNext] = ns;
+        histTurret[histNext] = turretDeg;
+        histHeading[histNext] = headingDeg;
+        histNext = (histNext + 1) % HISTORY;
+    }
+
+    /** 프레임을 찍은 시각 직전의 기록 칸. 시각을 모르거나 기록 범위 밖이면 가장 최근 (보정 없이 예전처럼) */
+    static int sampleAt(long frameNs) {
+        int newest = (histNext + HISTORY - 1) % HISTORY;
+        for (int n = 0; n < HISTORY; n++) {
+            int k = (newest - n + HISTORY) % HISTORY;
+            if (histNs[k] == 0) break;
+            if (histNs[k] <= frameNs) return k;
+        }
+        return newest;
+    }
+
+    /** 프레임 순간의 터렛 각도·heading과 bearing으로, 로봇이 돌아도 변하지 않는 CELL 방향 */
+    static double fieldTargetFrom(double turretDeg, double headingDeg, double bearing) {
+        return AngleUnit.normalizeDegrees(turretDeg - TURRET_SIGN * (bearing + headingDeg));
+    }
+
+    /** 지금 heading에서 그 CELL 방향을 보려면 필요한 터렛 각도 (-180~180) */
+    static double goalFrom(double fieldTarget, double headingNow) {
+        return AngleUnit.normalizeDegrees(fieldTarget + TURRET_SIGN * headingNow);
+    }
+
     /** goal과 같은 방향(±360°) 중 회전 범위 안에서 지금 각도와 가장 가까운 것. 없으면 가까운 한계에서 대기 */
     static double reachable(double goal, double now) {
         double best = Double.NaN;
@@ -307,6 +433,7 @@ public class AutoShooter extends BlocksOpModeCompanion {
     /** result: -1 짧음, +1 김 */
     static void feedback(int result) {
         if (lastShotDist <= 0) return; // 태그를 못 본 상태에서 쏜 공은 학습 안 함
+        undoRpm = rpm.clone();
         int i = seg(lastShotDist);
         double t = frac(lastShotDist, i);
         rpm[i] -= result * stepFor(i) * (1 - t);
