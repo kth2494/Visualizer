@@ -112,8 +112,17 @@ export function mirrorProject(
     return mirrorProject(mirrorProject(doc, "leftRight"), "upDown");
   }
   const point = <T extends BasePoint>(p: T) => mirrorPoint(p, flip);
+  // Blue's half is red's turned half a turn, so a left-right flip changes side.
+  // Unset means red, and blue flips back to unset so flipping twice changes nothing.
+  const { alliance: _, ...rest } = doc;
+  const side =
+    flip !== "leftRight"
+      ? doc
+      : doc.alliance === "blue"
+        ? rest
+        : { ...rest, alliance: "blue" as const };
   return {
-    ...doc,
+    ...side,
     startPoint: {
       ...point(doc.startPoint),
       headingDeg: mirrorAngle(doc.startPoint.headingDeg, flip),

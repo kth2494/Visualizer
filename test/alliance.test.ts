@@ -8,6 +8,7 @@ import { importSequentialJava } from "../src/io/javaImport";
 import { generateSequentialCommandCode } from "../src/lib/codegen";
 import { buildRoutine } from "../src/lib/codegen/routine";
 import { setAlliance } from "../src/model/commands";
+import { mirrorProject } from "../src/model/mirror";
 import { DEFAULT_ROBOT, fixtures, loadProject } from "./support/fixtures";
 
 const doc = setAlliance("blue")(
@@ -38,5 +39,17 @@ describe("per-auto alliance", () => {
     expect(loaded.ok && loaded.doc.alliance).toBe("blue");
     expect(buildRoutine(doc, "a").alliance).toBe("blue");
     expect(setAlliance(undefined)(doc).alliance).toBeUndefined();
+  });
+
+  it("changes side when the copy lands on the other alliance's half", () => {
+    expect(mirrorProject(doc, "both").alliance).toBeUndefined();
+    expect(mirrorProject(doc, "leftRight").alliance).toBeUndefined();
+    expect(mirrorProject(doc, "upDown").alliance).toBe("blue");
+    expect(mirrorProject(setAlliance(undefined)(doc), "both").alliance).toBe(
+      "blue",
+    );
+    expect(
+      mirrorProject(setAlliance(undefined)(doc), "upDown").alliance,
+    ).toBeUndefined();
   });
 });
