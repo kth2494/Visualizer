@@ -72,6 +72,7 @@ public class AutoShooter extends BlocksOpModeCompanion {
         // static 값은 OpMode 사이에 남으므로 여기서 매번 초기화
         setAlliance(alliance);
         lastRange = -1; targetRpm = 0; lastShotDist = -1; prevShort = prevLong = feeding = false;
+        countShots = true;
         autoSpin = autoFire = autoFeeding = false;
 
         turret = hardwareMap.get(DcMotorEx.class, turretName);
@@ -118,9 +119,11 @@ public class AutoShooter extends BlocksOpModeCompanion {
         attach((LinearOpMode) OpModeManagerImpl.getOpModeManagerOfActivity(AppUtil.getInstance().getActivity()).getActiveOpMode());
         autoAlliance = alliance;
         init(turretName, shooterName, webcamName, alliance.get(), true);
+        countShots = false; // 오토엔 피드백이 없으니 쏜 횟수를 세지 않음 (세면 텔레옵 보정량만 줄어듦)
     }
 
     static Supplier<String> autoAlliance;
+    static boolean countShots;
 
     /** 피더 켜기/끄기. Visualizer 하드웨어 초기화 코드에서 지정 (예: on -> { intake.setPower(on ? 1 : 0); }) */
     public static Consumer<Boolean> feeder;
@@ -288,7 +291,7 @@ public class AutoShooter extends BlocksOpModeCompanion {
     /** 쏜 거리를 기록하고, 가까운 두 칸의 횟수를 거리 비율대로 올림 */
     static void recordShot() {
         lastShotDist = lastRange;
-        if (lastShotDist <= 0) return;
+        if (lastShotDist <= 0 || !countShots) return;
         int i = seg(lastShotDist);
         double t = frac(lastShotDist, i);
         shots[i] += 1 - t;
