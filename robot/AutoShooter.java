@@ -22,6 +22,7 @@ import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagGameDatabase;
 import org.firstinspires.ftc.vision.apriltag.AprilTagLibrary;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
+import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
 
 import java.io.File;
 import java.util.Arrays;
@@ -101,10 +102,13 @@ public class AutoShooter extends BlocksOpModeCompanion {
         turret.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         turret.setPower(TURRET_POWER);
 
-        shooter = hardwareMap.get(DcMotorEx.class, shooterName);
-        shooter.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        shooter.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        battery = hardwareMap.voltageSensor.iterator().next();
+        shooter = null;
+        if (shooterName != null) { // null: 테스트용 초기화 (슈터 없이)
+            shooter = hardwareMap.get(DcMotorEx.class, shooterName);
+            shooter.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            shooter.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+            battery = hardwareMap.voltageSensor.iterator().next();
+        }
 
         tags = new AprilTagProcessor.Builder().setTagLibrary(LIB).build();
         portal = new VisionPortal.Builder()
@@ -114,6 +118,51 @@ public class AutoShooter extends BlocksOpModeCompanion {
                 .build();
 
         load();
+    }
+
+    // ===== 테스트용 블록: 슈터 없이 카메라와 터렛만 확인 =====
+    @ExportToBlocks(heading = "테스트용 초기화 (터렛+카메라만)", comment = "init에서 한 번. 지금 터렛 위치를 정면(0°)으로 잡음. 슈터 블록은 쓰지 말 것",
+            parameterLabels = {"터렛 모터 이름", "웹캠 이름", "동맹 (red/blue)"})
+    public static void testInit(String turretName, String webcamName, String alliance) {
+        init(turretName, null, webcamName, alliance, true);
+        stopAim(); // 테스트는 터렛을 멈춘 상태로 시작
+    }
+
+    @ExportToBlocks(heading = "카메라 테스트 표시", comment = "매 루프 호출. 카메라 상태와 보이는 태그를 텔레메트리에 추가 (telemetry.update는 블록에서)")
+    public static void cameraTest() {
+        telemetry.addData("camera", "%s  %.0f fps", portal.getCameraState(), portal.getFps());
+        List<AprilTagDetection> all = tags.getDetections(); // 최신 프레임 (조준용 새 프레임은 건드리지 않음)
+        telemetry.addData("보이는 태그", all.size());
+        String cell0 = LIB.lookupCluster(firstId).name, cell1 = LIB.lookupCluster(firstId + 4).name;
+        for (AprilTagDetection d : all) {
+            String name;
+            boolean ours = false;
+            if (d instanceof AprilTagClusterDetection) {
+                AprilTagClusterDetection c = (AprilTagClusterDetection) d;
+                name = c.metadata.name + " " + c.percentClusterFound + "%";
+                ours = c.metadata.name.equals(cell0) || c.metadata.name.equals(cell1);
+            } else if (d instanceof AprilTagSingleDetection) {
+                name = "태그 " + ((AprilTagSingleDetection) d).id;
+            } else {
+                name = "?";
+            }
+            if (d.ftcPose == null) { telemetry.addLine(name + "  (거리 계산 불가)"); continue; }
+            double[] rb = rangeBearing(d);
+            telemetry.addLine(String.format("%s%s  거리 %.1f in  방향 %+.1f°  (x %.1f y %.1f z %.1f)",
+                    ours ? "★ " : "", name, rb[0], rb[1], d.ftcPose.x, d.ftcPose.y, d.ftcPose.z));
+        }
+        telemetry.addLine("★ = 우리 동맹 CELL (" + allianceName().toUpperCase() + "), 방향 + = 왼쪽");
+    }
+
+    @ExportToBlocks(heading = "카메라 따라 터렛 돌리기 테스트", comment = "매 루프 호출. 켜면 CELL을 따라 터렛이 돌고, 끄면 그 자리에 멈춤",
+            parameterLabels = {"켜기"})
+    public static void turretFollowTest(boolean on) {
+        if (on) resumeAim(); else stopAim();
+        aim();
+        telemetry.addData("turret", "%s  지금 %.1f°  목표 %.1f°", on ? "따라가는 중" : "멈춤",
+                turret.getCurrentPosition() / TURRET_TICKS_PER_DEG, turret.getTargetPosition() / TURRET_TICKS_PER_DEG);
+        telemetry.addData("CELL", lastRange > 0 ? String.format("%.1f in", lastRange)
+                : Double.isNaN(fieldTarget) ? "아직 못 봄" : "안 보임 (마지막 방향 유지)");
     }
 
     /** 매뉴얼 9.9: red CELL 30~33, 34~37 / blue CELL 38~41, 42~45 */
@@ -227,11 +276,9 @@ public class AutoShooter extends BlocksOpModeCompanion {
             if (best == null) {
                 lastRange = -1;
             } else {
-                double p = Math.toRadians(CAMERA_PITCH_DEG);
-                double x = best.ftcPose.x;
-                double y = best.ftcPose.y * Math.cos(p) - best.ftcPose.z * Math.sin(p); // 기울어진 카메라 → 수평 전방 거리
-                lastRange = Math.hypot(x, y);
-                double bearing = Math.toDegrees(Math.atan2(-x, y)); // +면 CELL이 왼쪽
+                double[] rb = rangeBearing(best);
+                lastRange = rb[0];
+                double bearing = rb[1];
                 int k = sampleAt(best.frameAcquisitionNanoTime);
                 double target = fieldTargetFrom(histTurret[k], histHeading[k], bearing);
                 // 데드밴드 1°: 작은 흔들림엔 목표를 안 바꿈
@@ -359,6 +406,14 @@ public class AutoShooter extends BlocksOpModeCompanion {
     }
 
     // ===== 내부 =====
+    /** {수평 거리(inch), 방향(도, +면 왼쪽)}. 위로 기울어진 카메라 기준을 수평으로 바꿈 */
+    static double[] rangeBearing(AprilTagDetection d) {
+        double p = Math.toRadians(CAMERA_PITCH_DEG);
+        double x = d.ftcPose.x;
+        double y = d.ftcPose.y * Math.cos(p) - d.ftcPose.z * Math.sin(p);
+        return new double[] {Math.hypot(x, y), Math.toDegrees(Math.atan2(-x, y))};
+    }
+
     static double rpmNow() {
         return shooter.getVelocity() * 60.0 / SHOOTER_TICKS_PER_REV;
     }
