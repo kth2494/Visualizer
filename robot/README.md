@@ -22,7 +22,7 @@ once, together with `RobotActions.java` from the Visualizer
   - imports: `import org.firstinspires.ftc.teamcode.AutoShooter;`,
     `import static com.pedropathing.ivy.Scheduler.schedule;`,
     `import static com.pedropathing.ivy.commands.Commands.infinite;`
-  - init code: `AutoShooter.autoStart("turret", "shooter", "Webcam 1", () -> alliance);`,
+  - init code: `AutoShooter.autoStart("intake", "shooter", "Webcam 1", () -> alliance);`,
     `AutoShooter.usePinpoint("pinpoint1");` (keeps the turret on the CELL
     while the robot turns), `AutoShooter.feeder = on -> { /* feeder motors on/off */ };`,
     `schedule(infinite(AutoShooter::autoUpdate));`

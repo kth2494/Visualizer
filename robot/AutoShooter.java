@@ -205,7 +205,7 @@ public class AutoShooter extends BlocksOpModeCompanion {
     }
 
     // ===== Pedro 오토 연결 (Visualizer 하드웨어 초기화 코드, 모든 오토 공통):
-    //   AutoShooter.autoStart("turret", "shooter", "Webcam 1", () -> alliance);
+    //   AutoShooter.autoStart("intake", "shooter", "Webcam 1", () -> alliance);
     //   AutoShooter.usePinpoint("pinpoint1");
     //   AutoShooter.feeder = on -> { ... };
     //   schedule(infinite(AutoShooter::autoUpdate));
