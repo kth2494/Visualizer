@@ -29,7 +29,7 @@ public final class StuckGuard {
     /** Time to get going after each start before stopping counts (s). */
     public static double START_GRACE = 0.5;
     /** Stopped this long, more than END_SLACK from the end: stuck (s). */
-    public static double STUCK_TIME = 0.5;
+    public static double STUCK_TIME = 0.3;
     /** Stopped within this distance of the end (inch) counts as arrived, */
     public static double END_SLACK = 3;
     /** once stopped this long (s). */
@@ -37,7 +37,7 @@ public final class StuckGuard {
     /** How far to back off before trying again (inch). */
     public static double BACK_OFF = 6;
     /** Longest a back-off may take (s). */
-    public static double BACK_OFF_TIME = 0.8;
+    public static double BACK_OFF_TIME = 0.6;
     /** Escapes per path before giving up on it. */
     public static int TRIES = 2;
     /** The field's middle (inch), where the second back-off leans toward. */
@@ -95,7 +95,7 @@ public final class StuckGuard {
             if (done) return;
             double now = seconds();
             if (backing) {
-                if (follower.pose().distance(backTo) < 1.5 || now - since > BACK_OFF_TIME) {
+                if (follower.pose().distance(backTo) < 2 || now - since > BACK_OFF_TIME) {
                     Pose here = follower.pose();
                     go(Paths.line(here, end).linear(here, end));
                 }
@@ -131,7 +131,9 @@ public final class StuckGuard {
             escapes++;
             last = "stuck, backing off (" + tries + "/" + TRIES + ")";
             backTo = backOffPose();
-            follower.hold(backTo);
+            // A short path drives at full power; hold() eases in and is slower.
+            Pose here = follower.pose();
+            follower.follow(Paths.line(here, backTo).constant(here));
             backing = true;
             since = now;
         }

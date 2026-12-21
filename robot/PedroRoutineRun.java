@@ -75,6 +75,8 @@ public class PedroRoutineRun extends LinearOpMode {
 
         if (isStopRequested() || routine == null || !routine.problems.isEmpty()) return;
 
+        // "cannot find symbol alliance" here: RobotActions.java is older than this file.
+        // Download it again from the Visualizer's Robot actions (Send to robot).
         actions.alliance = routine.alliance;
         StuckGuard.escapes = 0;
         StuckGuard.last = "";
